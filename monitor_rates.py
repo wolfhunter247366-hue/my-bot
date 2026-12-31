@@ -1,3 +1,5 @@
+import datetime as dt
+import io
 import json
 import os
 import sys
@@ -6,11 +8,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API_URL = "https://api.nbrb.by/exrates/rates?periodicity=0"
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+
+LATEST_URL = "https://api.nbrb.by/exrates/rates?periodicity=0"
+DYNAMICS_URL = "https://api.nbrb.by/exrates/rates/dynamics/{cur_id}"
 TARGET_CODES = ("USD", "EUR", "RUB")
+DAYS_HISTORY = 365
 
 
-def fetch_json(url: str, timeout: int = 20, retries: int = 3):
+def fetch_json(url: str, timeout: int = 30, retries: int = 4):
     req = urllib.request.Request(
         url,
         headers={
@@ -31,8 +38,8 @@ def fetch_json(url: str, timeout: int = 20, retries: int = 3):
     raise last_exc
 
 
-def get_rates_message() -> str:
-    data = fetch_json(API_URL)
+def get_latest_info():
+    data = fetch_json(LATEST_URL)
     if not isinstance(data, list) or not data:
         raise ValueError("Неожиданный или пустой ответ API НБ РБ")
 
@@ -47,6 +54,7 @@ def get_rates_message() -> str:
     }
 
     lines = [f"Курсы НБ РБ ({sample_date or 'сегодня'}):"]
+    meta = {}
     for code in TARGET_CODES:
         item = by_code.get(code)
         if not item:
@@ -55,24 +63,110 @@ def get_rates_message() -> str:
         scale = item.get("Cur_Scale", 1)
         rate = item.get("Cur_OfficialRate")
         name = item.get("Cur_Name", code)
+        cur_id = item.get("Cur_ID")
+        meta[code] = {"scale": scale, "rate": rate, "name": name, "cur_id": cur_id}
         lines.append(f"• {code} ({scale} {name}): {rate} BYN")
 
-    return "\n".join(lines)
+    return "\n".join(lines), meta
 
 
-def send_telegram_message(token: str, chat_id: str, text: str) -> None:
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = urllib.parse.urlencode(
+def fetch_series(cur_id: int, days: int = DAYS_HISTORY):
+    end_date = dt.date.today()
+    start_date = end_date - dt.timedelta(days=days)
+    query = urllib.parse.urlencode(
         {
-            "chat_id": chat_id,
-            "text": text,
+            "startDate": start_date.isoformat(),
+            "endDate": end_date.isoformat(),
         }
-    ).encode("utf-8")
-    req = urllib.request.Request(url, data=payload, method="POST")
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-        if not body.get("ok"):
-            raise RuntimeError(f"Ошибка Telegram API: {body}")
+    )
+    url = f"{DYNAMICS_URL.format(cur_id=cur_id)}?{query}"
+    rows = fetch_json(url)
+    dates, values = [], []
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            raw_date = str(row.get("Date", ""))[:10]
+            val = row.get("Cur_OfficialRate")
+            if raw_date and val is not None:
+                dates.append(dt.date.fromisoformat(raw_date))
+                values.append(float(val))
+    return dates, values
+
+
+def build_chart_png(meta: dict) -> bytes:
+    fig, axes = plt.subplots(len(TARGET_CODES), 1, figsize=(9, 8.2), sharex=False)
+    fig.patch.set_facecolor("#ffffff")
+
+    for ax, code in zip(axes, TARGET_CODES):
+        info = meta.get(code)
+        if not info or not info.get("cur_id"):
+            ax.set_title(f"{code}: no data")
+            continue
+
+        dates, values = fetch_series(info["cur_id"], DAYS_HISTORY)
+        if not dates:
+            ax.set_title(f"{code}: no history")
+            continue
+
+        delta = values[-1] - values[0] if len(values) > 1 else 0.0
+        pct = (delta / values[0] * 100.0) if values[0] else 0.0
+        sign = "+" if delta > 0 else ""
+
+        ax.plot(dates, values, linewidth=2)
+        ax.set_title(
+            f"{code} (scale {info['scale']}) — {values[-1]:.4f} BYN ({sign}{delta:.4f}, {sign}{pct:.2f}%)",
+            fontsize=10,
+            loc="left",
+        )
+        ax.grid(True, linestyle="--", alpha=0.4)
+        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%m.%Y"))
+
+    fig.suptitle(f"NBRB Exchange Rates — {DAYS_HISTORY} days", fontsize=12, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=150)
+    plt.close(fig)
+    buf.seek(0)
+    return buf.read()
+
+
+def send_telegram_photo(token: str, chat_id: str, png_bytes: bytes, caption: str) -> None:
+    boundary = "----WebKitFormBoundaryMonitorRates"
+    body = bytearray()
+
+    def add_field(name: str, value: str):
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8")
+        )
+        body.extend(value.encode("utf-8"))
+        body.extend(b"\r\n")
+
+    add_field("chat_id", chat_id)
+    add_field("caption", caption)
+
+    body.extend(f"--{boundary}\r\n".encode("utf-8"))
+    body.extend(
+        b'Content-Disposition: form-data; name="photo"; filename="rates_1y.png"\r\n'
+        b"Content-Type: image/png\r\n\r\n"
+    )
+    body.extend(png_bytes)
+    body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    req = urllib.request.Request(
+        url,
+        data=bytes(body),
+        method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        result = json.loads(resp.read().decode("utf-8"))
+        if not result.get("ok"):
+            raise RuntimeError(f"Ошибка Telegram API: {result}")
 
 
 def main() -> int:
@@ -82,10 +176,11 @@ def main() -> int:
         print("Не заданы BOT_TOKEN или CHAT_ID", file=sys.stderr)
         return 1
 
-    message = get_rates_message()
-    print(message)
-    send_telegram_message(token, chat_id, message)
-    print("Сообщение отправлено в Telegram.")
+    caption, meta = get_latest_info()
+    print(caption)
+    png_bytes = build_chart_png(meta)
+    send_telegram_photo(token, chat_id, png_bytes, caption)
+    print("Годовой график отправлен в Telegram.")
     return 0
 
 
