@@ -1,0 +1,9 @@
+{
+  "USD": {
+    "horizon_days": 365,
+    "low": 2.95,
+    "consensus": 3.10,
+    "high": 3.20,
+    "label": "Market/Institutions 2027 est."
+  }
+}
