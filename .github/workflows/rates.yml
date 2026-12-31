@@ -27,4 +27,4 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: python monitor_rates.py
+        run: ls -la monitor_rates.py && python3 -u monitor_rates.py
