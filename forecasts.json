@@ -5,5 +5,19 @@
     "consensus": 3.10,
     "high": 3.20,
     "label": "Market/Institutions 2027 est."
+  },
+  "EUR": {
+    "horizon_days": 365,
+    "low": 3.10,
+    "consensus": 3.30,
+    "high": 3.50,
+    "label": "Scenario corridor (manual est.)"
+  },
+  "RUB": {
+    "horizon_days": 365,
+    "low": 3.45,
+    "consensus": 3.65,
+    "high": 3.85,
+    "label": "Scenario corridor (manual est.)"
   }
 }
