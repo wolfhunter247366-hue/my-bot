@@ -38,6 +38,18 @@ def fetch_json(url: str, timeout: int = 30, retries: int = 4):
     raise last_exc
 
 
+def load_forecasts(path: str = "forecasts.json") -> dict:
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception as exc:
+        print(f"Предупреждение: не удалось прочитать {path}: {exc}", file=sys.stderr)
+        return {}
+
+
 def get_latest_info():
     data = fetch_json(LATEST_URL)
     if not isinstance(data, list) or not data:
@@ -94,8 +106,8 @@ def fetch_series(cur_id: int, days: int = DAYS_HISTORY):
     return dates, values
 
 
-def build_chart_png(meta: dict) -> bytes:
-    fig, axes = plt.subplots(len(TARGET_CODES), 1, figsize=(9, 8.2), sharex=False)
+def build_chart_png(meta: dict, forecasts: dict) -> bytes:
+    fig, axes = plt.subplots(len(TARGET_CODES), 1, figsize=(9.5, 8.6), sharex=False)
     fig.patch.set_facecolor("#ffffff")
 
     for ax, code in zip(axes, TARGET_CODES):
@@ -109,11 +121,52 @@ def build_chart_png(meta: dict) -> bytes:
             ax.set_title(f"{code}: no history")
             continue
 
+        latest_rate = info.get("rate")
+        if latest_rate is not None:
+            latest_val = float(latest_rate)
+            today_date = dt.date.today()
+            if dates[-1] < today_date:
+                dates.append(today_date)
+                values.append(latest_val)
+            else:
+                values[-1] = latest_val
+
         delta = values[-1] - values[0] if len(values) > 1 else 0.0
         pct = (delta / values[0] * 100.0) if values[0] else 0.0
         sign = "+" if delta > 0 else ""
 
-        ax.plot(dates, values, linewidth=2)
+        ax.plot(dates, values, linewidth=2, label="NBRB official")
+
+        fc = forecasts.get(code)
+        if isinstance(fc, dict) and "consensus" in fc:
+            last_date = dates[-1]
+            horizon = int(fc.get("horizon_days", 365))
+            future_dates = [last_date, last_date + dt.timedelta(days=horizon)]
+            consensus = float(fc["consensus"])
+
+            ax.plot(
+                future_dates,
+                [values[-1], consensus],
+                color="#eab308",
+                alpha=0.9,
+                linewidth=2.2,
+                linestyle="--",
+                label=str(fc.get("label", "Forecast")),
+            )
+
+            if "low" in fc and "high" in fc:
+                low_val = float(fc["low"])
+                high_val = float(fc["high"])
+                ax.fill_between(
+                    future_dates,
+                    [values[-1], low_val],
+                    [values[-1], high_val],
+                    color="#facc15",
+                    alpha=0.22,
+                )
+
+            ax.legend(loc="upper left", fontsize=8)
+
         ax.set_title(
             f"{code} (scale {info['scale']}) — {values[-1]:.4f} BYN ({sign}{delta:.4f}, {sign}{pct:.2f}%)",
             fontsize=10,
@@ -177,10 +230,11 @@ def main() -> int:
         return 1
 
     caption, meta = get_latest_info()
+    forecasts = load_forecasts()
     print(caption)
-    png_bytes = build_chart_png(meta)
+    png_bytes = build_chart_png(meta, forecasts)
     send_telegram_photo(token, chat_id, png_bytes, caption)
-    print("Годовой график отправлен в Telegram.")
+    print("Годовой график с ориентирами отправлен в Telegram.")
     return 0
 
 
