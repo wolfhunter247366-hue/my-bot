@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import sys
@@ -14,30 +15,45 @@ def load_artists(path: str = "artists.json") -> dict:
 
 
 def format_message(data: dict) -> str:
-    city = data.get("city", "Минск")
+    city = html.escape(str(data.get("city", "Минск")))
     artists = data.get("artists", [])
     lines = [f"Концерты и билеты ({city}):"]
 
     for item in artists:
         if not isinstance(item, dict):
             continue
-        name = item.get("name", "Без имени")
+        name = html.escape(str(item.get("name", "Без имени")))
         status = item.get("status", "unknown")
         date = item.get("date")
         time_str = item.get("time")
         venue = item.get("venue")
         price = item.get("price_byn")
+        sources = item.get("sources") or []
+        first_url = sources[0] if isinstance(sources, list) and sources else ""
+
+        venue_label = html.escape(str(venue)) if venue else ""
+        if venue and first_url:
+            venue_part = f', <a href="{html.escape(str(first_url))}">{venue_label}</a>'
+        elif venue:
+            venue_part = f", {venue_label}"
+        else:
+            venue_part = ""
 
         if status == "announced" and date:
-            dt_part = f"{date} {time_str}".strip() if time_str else date
-            venue_part = f", {venue}" if venue else ""
+            dt_part = f"{date} {time_str}".strip() if time_str else str(date)
+            dt_part = html.escape(dt_part)
             price_part = ""
             if isinstance(price, list) and len(price) == 2:
                 price_part = f" ({price[0]}–{price[1]} BYN)"
             lines.append(f"• {name}: {dt_part}{venue_part}{price_part}")
         elif status == "check_schedule":
-            venue_part = f" ({venue})" if venue else ""
-            lines.append(f"• {name}: уточнить дату на площадке{venue_part}")
+            if venue and first_url:
+                venue_txt = f' (<a href="{html.escape(str(first_url))}">{venue_label}</a>)'
+            elif venue:
+                venue_txt = f" ({venue_label})"
+            else:
+                venue_txt = ""
+            lines.append(f"• {name}: уточнить дату на площадке{venue_txt}")
         else:
             lines.append(f"• {name}: подтверждённых дат на 2027 год нет")
 
@@ -49,6 +65,7 @@ def send_telegram_message(token: str, chat_id: str, text: str) -> None:
         {
             "chat_id": chat_id,
             "text": text,
+            "parse_mode": "HTML",
             "disable_web_page_preview": "true",
         }
     ).encode("utf-8")
