@@ -12,12 +12,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Debug workspace
-        run: |
-          pwd
-          ls -la
-          ls -la .github/workflows || true
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -27,6 +21,4 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: |
-          cd "${{ github.workspace }}"
-          python3 -c 'import os, glob; print([repr(n) for n in os.listdir(".")]); f = glob.glob("monitor*.py")[0]; os.execvp("python3", ["python3", "-u", f])'
+        run: python3 -u monitor_rates.py
