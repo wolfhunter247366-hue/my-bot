@@ -1,0 +1,63 @@
+{
+  "city": "Минск",
+  "artists": [
+    {
+      "name": "Ханна",
+      "status": "announced",
+      "date": "2027-04-02",
+      "time": "20:00",
+      "venue": "Prime Hall",
+      "price_byn": [130, 240],
+      "sources": [
+        "https://ticketpro.by/ru/event/bilety-na-hanna-2-aprelya-2027",
+        "https://minskconcert.by/afisha/vokalnye/khanna/",
+        "https://probelarus.by/events/concerts/khanna.html"
+      ]
+    },
+    {
+      "name": "Мот",
+      "status": "announced",
+      "date": "2027-04-24",
+      "time": "19:00",
+      "venue": "Минск-Арена",
+      "price_byn": [76, 246],
+      "note": "В отдельных анонсах встречается также дата 2027-04-23 — сверяй перед покупкой",
+      "sources": [
+        "https://afisha.relax.by/conserts/11150035-koncert-mota/minsk/",
+        "https://www.youtube.com/watch?v=PQHg_Rp-ET8",
+        "https://www.youtube.com/watch?v=9e4gjB_DGHI"
+      ]
+    },
+    {
+      "name": "Мари Краймбрери",
+      "status": "no_confirmed_2027_date",
+      "date": null,
+      "time": null,
+      "venue": null,
+      "price_byn": null,
+      "sources": []
+    },
+    {
+      "name": "ANNA ASTI",
+      "status": "check_schedule",
+      "date": null,
+      "time": null,
+      "venue": "Дворец Республики",
+      "price_byn": [44, 246],
+      "sources": [
+        "https://afisha.relax.by/conserts/11112725-koncert-anna-asti/minsk/",
+        "https://www.anna-asti.com/afisha/",
+        "https://afisha.yandex.ru/artist/anna-asti"
+      ]
+    },
+    {
+      "name": "МакSим",
+      "status": "no_confirmed_2027_date",
+      "date": null,
+      "time": null,
+      "venue": null,
+      "price_byn": null,
+      "sources": []
+    }
+  ]
+}
