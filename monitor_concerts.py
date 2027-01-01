@@ -244,3 +244,115 @@ def format_full_digest(city: str, artists_data: dict, discovered: dict[str, list
             lines.append(f"• {name}: {dt_part}{venue_part}{price_part}")
         elif status == "check_schedule":
             venue
+                        venue_txt = (
+                f' (<a href="{html.escape(best_url)}">{venue_label}</a>)'
+                if (venue and best_url)
+                else (f" ({venue_label})" if venue else "")
+            )
+            lines.append(f"• {name}: уточнить дату на площадке{venue_txt}")
+        else:
+            if auto_links:
+                lines.append(f'• {name}: <a href="{html.escape(auto_links[0])}">проверить билеты</a>')
+            else:
+                lines.append(f"• {name}: подтверждённых дат на 2027 год нет")
+    return "\n".join(lines)
+
+
+def split_message(text: str, limit: int = 4000) -> list[str]:
+    if len(text) <= limit:
+        return [text]
+    chunks = []
+    current = ""
+    for line in text.splitlines(keepends=True):
+        if len(current) + len(line) > limit:
+            if current:
+                chunks.append(current.rstrip())
+            current = line
+        else:
+            current += line
+    if current:
+        chunks.append(current.rstrip())
+    return chunks
+
+
+def send_telegram_message(token: str, chat_id: str, text: str) -> None:
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    for part in split_message(text):
+        payload = urllib.parse.urlencode(
+            {
+                "chat_id": chat_id,
+                "text": part,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": "true",
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+            if not result.get("ok"):
+                raise RuntimeError(f"Ошибка Telegram API: {result}")
+
+
+def main() -> int:
+    token = os.environ.get("BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("CHAT_ID", "").strip()
+    force_notify = os.environ.get("FORCE_NOTIFY", "false").lower() == "true"
+    if not token or not chat_id:
+        print("Не заданы BOT_TOKEN или CHAT_ID", file=sys.stderr)
+        return 1
+
+    artists_data = load_json(ARTISTS_PATH, {"city": "Минск", "artists": []})
+    state = load_json(STATE_PATH, {"updated_at": None, "artists": {}, "last_health_alert": None})
+    prev_snapshot = state.get("artists", {})
+
+    discovered, statuses = discover_artist_links(artists_data)
+    curr_snapshot = build_snapshot(artists_data, discovered)
+    alerts = detect_changes(prev_snapshot, curr_snapshot)
+
+    city = artists_data.get("city", "Минск")
+    now_dt = dt.datetime.now(dt.timezone.utc)
+    now_iso = now_dt.isoformat(timespec="seconds")
+
+    all_failed = bool(statuses) and all(code < 200 or code >= 400 for code in statuses.values())
+    last_health_alert = state.get("last_health_alert")
+    health_cooldown_ok = True
+    if last_health_alert:
+        try:
+            prev_dt = dt.datetime.fromisoformat(last_health_alert)
+            health_cooldown_ok = (now_dt - prev_dt).total_seconds() >= 86400
+        except ValueError:
+            health_cooldown_ok = True
+
+    if alerts:
+        msg = f"Обнаружены изменения по концертам ({html.escape(city)}):\n" + "\n".join(alerts)
+        send_telegram_message(token, chat_id, msg)
+        print("Отправлено уведомление о новых ссылках/изменениях.")
+    elif force_notify or not prev_snapshot:
+        msg = format_full_digest(city, artists_data, discovered)
+        send_telegram_message(token, chat_id, msg)
+        print("Отправлена базовая сводка.")
+    elif all_failed and health_cooldown_ok:
+        details = ", ".join(f"{urllib.parse.urlsplit(u).netloc}: {c}" for u, c in statuses.items())
+        send_telegram_message(
+            token,
+            chat_id,
+            f"⚠️ Мониторинг концертов: каталоги временно недоступны ({html.escape(details)}).",
+        )
+        last_health_alert = now_iso
+        print("Отправлен тех-алерт о недоступности каталогов.")
+    else:
+        print("Новых ссылок и изменений не обнаружено.")
+
+    save_json(
+        STATE_PATH,
+        {
+            "updated_at": now_iso,
+            "last_health_alert": last_health_alert,
+            "artists": curr_snapshot,
+        },
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
