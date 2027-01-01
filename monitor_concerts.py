@@ -119,4 +119,16 @@ def extract_links_from_html(base_url: str, raw_html: str) -> list[tuple[str, str
     return results
 
 
-def is_event_link(url: str) -> bool
+def is_event_link(url: str) -> bool:
+    path = urllib.parse.urlsplit(url).path.lower().strip("/")
+    if not path:
+        return False
+    ignore_paths = {
+        "ru",
+        "ru/bilety-na-koncert",
+        "afisha",
+        "afisha/koncerty",
+        "events",
+        "koncerty",
+    }
+    return path not in ignore_paths
