@@ -15,6 +15,13 @@ LATEST_URL = "https://api.nbrb.by/exrates/rates?periodicity=0"
 DYNAMICS_URL = "https://api.nbrb.by/exrates/rates/dynamics/{cur_id}"
 TARGET_CODES = ("USD", "EUR", "RUB")
 DAYS_HISTORY = 365
+STATE_PATH = "rates_state.json"
+
+MYFIN_URLS = {
+    "USD": "https://myfin.by/currency/usd",
+    "EUR": "https://myfin.by/currency/eur",
+    "RUB": "https://myfin.by/currency/rub",
+}
 
 
 def fetch_json(url: str, timeout: int = 30, retries: int = 4):
@@ -30,7 +37,7 @@ def fetch_json(url: str, timeout: int = 30, retries: int = 4):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = resp.read().decode("utf-8")
-            return json.loads(raw)
+                return json.loads(raw)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             last_exc = exc
             if attempt < retries:
@@ -79,6 +86,13 @@ def get_latest_info():
         meta[code] = {"scale": scale, "rate": rate, "name": name, "cur_id": cur_id}
         lines.append(f"• {code} ({scale} {name}): {rate} BYN")
 
+    lines.extend([
+        "",
+        "Банки Минска (Myfin):",
+        "• USD: https://myfin.by/currency/usd",
+        "• EUR: https://myfin.by/currency/eur",
+        "• RUB: https://myfin.by/currency/rub",
+    ])
     return "\n".join(lines), meta
 
 
@@ -143,100 +157,9 @@ def build_chart_png(meta: dict, forecasts: dict) -> bytes:
             horizon = int(fc.get("horizon_days", 365))
             future_dates = [last_date, last_date + dt.timedelta(days=horizon)]
             consensus = float(fc["consensus"])
-
             ax.plot(
                 future_dates,
                 [values[-1], consensus],
                 color="#eab308",
                 alpha=0.9,
                 linewidth=2.2,
-                linestyle="--",
-                label=str(fc.get("label", "Forecast")),
-            )
-
-            if "low" in fc and "high" in fc:
-                low_val = float(fc["low"])
-                high_val = float(fc["high"])
-                ax.fill_between(
-                    future_dates,
-                    [values[-1], low_val],
-                    [values[-1], high_val],
-                    color="#facc15",
-                    alpha=0.22,
-                )
-
-            ax.legend(loc="upper left", fontsize=8)
-
-        ax.set_title(
-            f"{code} (scale {info['scale']}) — {values[-1]:.4f} BYN ({sign}{delta:.4f}, {sign}{pct:.2f}%)",
-            fontsize=10,
-            loc="left",
-        )
-        ax.grid(True, linestyle="--", alpha=0.4)
-        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
-        ax.xaxis.set_major_formatter(mdates.DateFormatter("%m.%Y"))
-
-    fig.suptitle(f"NBRB Exchange Rates — {DAYS_HISTORY} days", fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=150)
-    plt.close(fig)
-    buf.seek(0)
-    return buf.read()
-
-
-def send_telegram_photo(token: str, chat_id: str, png_bytes: bytes, caption: str) -> None:
-    boundary = "----WebKitFormBoundaryMonitorRates"
-    body = bytearray()
-
-    def add_field(name: str, value: str):
-        body.extend(f"--{boundary}\r\n".encode("utf-8"))
-        body.extend(
-            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8")
-        )
-        body.extend(value.encode("utf-8"))
-        body.extend(b"\r\n")
-
-    add_field("chat_id", chat_id)
-    add_field("caption", caption)
-
-    body.extend(f"--{boundary}\r\n".encode("utf-8"))
-    body.extend(
-        b'Content-Disposition: form-data; name="photo"; filename="rates_1y.png"\r\n'
-        b"Content-Type: image/png\r\n\r\n"
-    )
-    body.extend(png_bytes)
-    body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-
-    url = f"https://api.telegram.org/bot{token}/sendPhoto"
-    req = urllib.request.Request(
-        url,
-        data=bytes(body),
-        method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        result = json.loads(resp.read().decode("utf-8"))
-        if not result.get("ok"):
-            raise RuntimeError(f"Ошибка Telegram API: {result}")
-
-
-def main() -> int:
-    token = os.environ.get("BOT_TOKEN", "").strip()
-    chat_id = os.environ.get("CHAT_ID", "").strip()
-    if not token or not chat_id:
-        print("Не заданы BOT_TOKEN или CHAT_ID", file=sys.stderr)
-        return 1
-
-    caption, meta = get_latest_info()
-    forecasts = load_forecasts()
-    print(caption)
-    png_bytes = build_chart_png(meta, forecasts)
-    send_telegram_photo(token, chat_id, png_bytes, caption)
-    print("Годовой график с ориентирами отправлен в Telegram.")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
