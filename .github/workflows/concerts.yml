@@ -1,9 +1,22 @@
 name: Monitor Concerts
 
+permissions:
+  contents: write
+
 on:
   schedule:
-    - cron: "0 9 * * 1,4"
+    # 09:00, 12:00, 15:00, 18:00, 21:00 по Минску (UTC+3), ежедневно
+    - cron: "0 6,9,12,15,18 * * *"
   workflow_dispatch:
+    inputs:
+      force_notify:
+        description: "Принудительно отправить сводку в Telegram"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 jobs:
   notify:
@@ -21,4 +34,16 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
+          FORCE_NOTIFY: ${{ github.event.inputs.force_notify || 'false' }}
         run: python monitor_concerts.py
+
+      - name: Commit updated state if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add concerts_state.json || true
+          if ! git diff --staged --quiet; then
+            git commit -m "Update concerts_state.json"
+            git pull --rebase
+            git push
+          fi
