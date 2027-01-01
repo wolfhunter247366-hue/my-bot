@@ -9,9 +9,7 @@
       "venue": "Prime Hall",
       "price_byn": [130, 240],
       "sources": [
-        "https://ticketpro.by/ru/event/bilety-na-hanna-2-aprelya-2027",
-        "https://minskconcert.by/afisha/vokalnye/khanna/",
-        "https://probelarus.by/events/concerts/khanna.html"
+        "https://ticketpro.by/ru/event/bilety-na-hanna-2-aprelya-2027"
       ]
     },
     {
@@ -23,9 +21,8 @@
       "price_byn": [76, 246],
       "note": "В отдельных анонсах встречается также дата 2027-04-23 — сверяй перед покупкой",
       "sources": [
-        "https://afisha.relax.by/conserts/11150035-koncert-mota/minsk/",
-        "https://www.youtube.com/watch?v=PQHg_Rp-ET8",
-        "https://www.youtube.com/watch?v=9e4gjB_DGHI"
+        "https://ticketpro.by/ru/bilety-na-koncert",
+        "https://bezkassira.by/"
       ]
     },
     {
@@ -35,7 +32,10 @@
       "time": null,
       "venue": null,
       "price_byn": null,
-      "sources": []
+      "sources": [
+        "https://ticketpro.by/ru/bilety-na-koncert",
+        "https://bezkassira.by/"
+      ]
     },
     {
       "name": "ANNA ASTI",
@@ -45,9 +45,8 @@
       "venue": "Дворец Республики",
       "price_byn": [44, 246],
       "sources": [
-        "https://afisha.relax.by/conserts/11112725-koncert-anna-asti/minsk/",
-        "https://www.anna-asti.com/afisha/",
-        "https://afisha.yandex.ru/artist/anna-asti"
+        "https://ticketpro.by/ru/bilety-na-koncert",
+        "https://bezkassira.by/"
       ]
     },
     {
@@ -57,7 +56,9 @@
       "time": null,
       "venue": null,
       "price_byn": null,
-      "sources": []
+      "sources": [
+        "https://bezkassira.by/maksim"
+      ]
     }
   ]
 }
