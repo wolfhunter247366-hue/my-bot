@@ -132,3 +132,115 @@ def is_event_link(url: str) -> bool:
         "koncerty",
     }
     return path not in ignore_paths
+    def discover_artist_links(artists_data: dict) -> tuple[dict[str, list[str]], dict[str, int]]:
+    found: dict[str, list[str]] = {}
+    statuses: dict[str, int] = {}
+    all_links: list[tuple[str, str]] = []
+
+    for cat_url in CATALOG_URLS:
+        status, raw = fetch_html(cat_url)
+        statuses[cat_url] = status
+        print(f"[INFO] Проверка каталога {cat_url} -> статус {status}")
+        if 200 <= status < 400 and raw:
+            all_links.extend(extract_links_from_html(cat_url, raw))
+
+    print(f"[INFO] Всего собрано уникальных ссылок: {len(all_links)}")
+
+    for item in artists_data.get("artists", []):
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name", "")
+        if not name:
+            continue
+        patterns = ARTIST_PATTERNS.get(name) or [re.escape(name.lower())]
+        compiled = [re.compile(p, re.I) for p in patterns]
+        matched = []
+        seen_urls = set()
+
+        for url, text in all_links:
+            if not is_event_link(url):
+                continue
+            haystack = f"{text.lower()} {urllib.parse.unquote(url).lower()}"
+            if any(rx.search(haystack) for rx in compiled):
+                if url not in seen_urls:
+                    seen_urls.add(url)
+                    matched.append(url)
+        if matched:
+            found[name] = matched[:5]
+    return found, statuses
+
+
+def build_snapshot(artists_data: dict, discovered: dict[str, list[str]]) -> dict:
+    snapshot = {}
+    for item in artists_data.get("artists", []):
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name", "Без имени")
+        sources = item.get("sources") or []
+        primary_url = normalize_url(sources[0]) if sources else ""
+        snapshot[name] = {
+            "status": item.get("status"),
+            "date": item.get("date"),
+            "time": item.get("time"),
+            "venue": item.get("venue"),
+            "price_byn": item.get("price_byn"),
+            "primary_url": primary_url,
+            "discovered_links": discovered.get(name, []),
+        }
+    return snapshot
+
+
+def detect_changes(prev: dict, curr: dict) -> list[str]:
+    alerts = []
+    for name, cur in curr.items():
+        old = prev.get(name, {})
+
+        old_links = {normalize_url(u) for u in (old.get("discovered_links") or [])}
+        new_links = [u for u in (cur.get("discovered_links") or []) if normalize_url(u) not in old_links]
+        for url in new_links:
+            label = "Ticketpro" if "ticketpro.by" in url else "BezKassira"
+            alerts.append(
+                f"🆕 <b>{html.escape(name)}</b> — новая ссылка на {label}: "
+                f'<a href="{html.escape(url)}">открыть страницу</a>'
+            )
+
+        if old and (old.get("status") != cur.get("status") or old.get("date") != cur.get("date")):
+            if cur.get("status") == "announced" and cur.get("date"):
+                venue = html.escape(str(cur.get("venue") or ""))
+                url = html.escape(str(cur.get("primary_url") or ""))
+                link = f' — <a href="{url}">{venue}</a>' if (venue and url) else (f" — {venue}" if venue else "")
+                alerts.append(
+                    f"🎟 <b>{html.escape(name)}</b>: обновление даты → <b>{html.escape(str(cur.get('date')))}</b>{link}"
+                )
+    return alerts
+
+
+def format_full_digest(city: str, artists_data: dict, discovered: dict[str, list[str]]) -> str:
+    lines = [f"Концерты и билеты ({html.escape(city)}):"]
+    for item in artists_data.get("artists", []):
+        if not isinstance(item, dict):
+            continue
+        name = html.escape(str(item.get("name", "Без имени")))
+        status = item.get("status", "unknown")
+        date = item.get("date")
+        time_str = item.get("time")
+        venue = item.get("venue")
+        price = item.get("price_byn")
+        sources = item.get("sources") or []
+        auto_links = discovered.get(item.get("name", ""), [])
+        best_url = auto_links[0] if auto_links else (normalize_url(sources[0]) if sources else "")
+
+        venue_label = html.escape(str(venue)) if venue else ""
+        if venue and best_url:
+            venue_part = f', <a href="{html.escape(best_url)}">{venue_label}</a>'
+        elif venue:
+            venue_part = f", {venue_label}"
+        else:
+            venue_part = ""
+
+        if status == "announced" and date:
+            dt_part = html.escape(f"{date} {time_str}".strip() if time_str else str(date))
+            price_part = f" ({price[0]}–{price[1]} BYN)" if isinstance(price, list) and len(price) == 2 else ""
+            lines.append(f"• {name}: {dt_part}{venue_part}{price_part}")
+        elif status == "check_schedule":
+            venue
