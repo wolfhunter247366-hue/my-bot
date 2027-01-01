@@ -1,0 +1,59 @@
+{
+  "updated_at": "2027-01-01T12:27:04+00:00",
+  "artists": {
+    "Ханна": {
+      "status": "announced",
+      "date": "2027-04-02",
+      "time": "20:00",
+      "venue": "Prime Hall",
+      "price_byn": [
+        130,
+        240
+      ],
+      "primary_url": "https://ticketpro.by/ru/event/bilety-na-hanna-2-aprelya-2027",
+      "discovered_links": []
+    },
+    "Мот": {
+      "status": "announced",
+      "date": "2027-04-24",
+      "time": "19:00",
+      "venue": "Минск-Арена",
+      "price_byn": [
+        76,
+        246
+      ],
+      "primary_url": "https://ticketpro.by/ru/bilety-na-koncert",
+      "discovered_links": []
+    },
+    "Мари Краймбрери": {
+      "status": "no_confirmed_2027_date",
+      "date": null,
+      "time": null,
+      "venue": null,
+      "price_byn": null,
+      "primary_url": "https://ticketpro.by/ru/bilety-na-koncert",
+      "discovered_links": []
+    },
+    "ANNA ASTI": {
+      "status": "check_schedule",
+      "date": null,
+      "time": null,
+      "venue": "Дворец Республики",
+      "price_byn": [
+        44,
+        246
+      ],
+      "primary_url": "https://ticketpro.by/ru/bilety-na-koncert",
+      "discovered_links": []
+    },
+    "МакSим": {
+      "status": "no_confirmed_2027_date",
+      "date": null,
+      "time": null,
+      "venue": null,
+      "price_byn": null,
+      "primary_url": "https://bezkassira.by/maksim",
+      "discovered_links": []
+    }
+  }
+}
