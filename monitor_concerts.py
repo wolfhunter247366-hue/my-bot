@@ -132,7 +132,9 @@ def is_event_link(url: str) -> bool:
         "koncerty",
     }
     return path not in ignore_paths
-    def discover_artist_links(artists_data: dict) -> tuple[dict[str, list[str]], dict[str, int]]:
+
+
+def discover_artist_links(artists_data: dict) -> tuple[dict[str, list[str]], dict[str, int]]:
     found: dict[str, list[str]] = {}
     statuses: dict[str, int] = {}
     all_links: list[tuple[str, str]] = []
@@ -243,8 +245,7 @@ def format_full_digest(city: str, artists_data: dict, discovered: dict[str, list
             price_part = f" ({price[0]}–{price[1]} BYN)" if isinstance(price, list) and len(price) == 2 else ""
             lines.append(f"• {name}: {dt_part}{venue_part}{price_part}")
         elif status == "check_schedule":
-            venue
-                        venue_txt = (
+            venue_txt = (
                 f' (<a href="{html.escape(best_url)}">{venue_label}</a>)'
                 if (venue and best_url)
                 else (f" ({venue_label})" if venue else "")
