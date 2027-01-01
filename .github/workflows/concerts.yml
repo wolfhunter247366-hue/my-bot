@@ -44,6 +44,6 @@ jobs:
           git add concerts_state.json || true
           if ! git diff --staged --quiet; then
             git commit -m "Update concerts_state.json"
-            git pull --rebase
+            git pull --rebase --autostash
             git push
           fi
